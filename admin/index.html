@@ -131,14 +131,15 @@ async function save(){
     // text/plain agar browser tidak mengirim preflight yang ditolak Apps Script
     const r=await fetch(SHEET_URL,{method:'POST',body:JSON.stringify({password,links:normalized()})});
     const j=await r.json();
-    if(j.ok){store.set('pw',password);links=(j.links||[]).map(toRow);renderRows();say('Tersimpan di spreadsheet. Halaman utama berubah dalam sekitar 30 detik.')}
+    if(j.ok){$('pw').value='';links=(j.links||[]).map(toRow);renderRows();say('Tersimpan di spreadsheet. Halaman utama berubah dalam sekitar 30 detik.')}
     else say(j.error||'Gagal menyimpan.',true);
   }catch(e){say('Tidak bisa terhubung ke spreadsheet.',true)}
   $('save').disabled=false;
 }
 $('add').onclick=()=>{links.push({name:'',url:'',category:'',clicks:0});renderRows()};
 $('save').onclick=save;
-$('pw').value=store.get('pw')||'';
+try { localStorage.removeItem('pw'); localStorage.removeItem('gh_token'); } catch (e) {}
+$('pw').value='';
 load().then(renderRows);
 </script>
 </body>
