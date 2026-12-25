@@ -1,6 +1,95 @@
 <!DOCTYPE html>
 <html lang="id">
-<head>
+<head>\n<script src="https://browser.sentry-cdn.com/8.55.0/bundle.tracing.min.js" crossorigin="anonymous"></script>
+<script>
+(function () {
+  if (!window.Sentry) return;
+  const SENSITIVE_FIELD = /^(?:e-?mail|password|pass|token|access_?token|refresh_?token|authorization|cookie|set-cookie|pin|nik|secret|credential|credentials|form|input|payload|body)$/i;
+  const SENSITIVE_LABEL = /\\b(email|e-mail|password|passwd|token|access[_ -]?token|refresh[_ -]?token|authorization|bearer|pin|nik)\\b\\s*[:=]\\s*[^\\s,;&]+/gi;
+  const EMAIL_VALUE = /\\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\\.[A-Z]{2,}\\b/gi;
+  const NIK_VALUE = /\\b\\d{16}\\b/g;
+
+  function scrubSensitiveString(value) {
+    return value
+      .replace(SENSITIVE_LABEL, (match) => match.replace(/[:=].*$/, ': [Filtered]'))
+      .replace(EMAIL_VALUE, '[Email]')
+      .replace(NIK_VALUE, '[NIK]');
+  }
+
+  function scrubSensitiveField(value) {
+    if (typeof value === 'string') return '[Filtered]';
+    if (Array.isArray(value)) return value.map((item) => scrubSensitiveField(item));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, child]) => [key, scrubSensitiveField(child)]));
+    }
+    return value;
+  }
+
+  function scrubSensitiveObject(value) {
+    if (Array.isArray(value)) return value.map((item) => scrubSensitiveObject(item));
+    if (value && typeof value === 'object') {
+      return Object.fromEntries(Object.entries(value).map(([key, child]) => [
+        key,
+        SENSITIVE_FIELD.test(key) ? scrubSensitiveField(child) : scrubSensitiveObject(child)
+      ]));
+    }
+    return typeof value === 'string' ? scrubSensitiveString(value) : value;
+  }
+
+  Sentry.init({
+    dsn: 'https://961fbc3221c671f237f62310080a023a@o4512661626617856.ingest.us.sentry.io/4512663117692928',
+    environment: 'production',
+    tracesSampleRate: 0.1,
+    sendDefaultPii: false,
+    integrations: [Sentry.browserTracingIntegration()],
+    beforeSend(event) {
+      delete event.user;
+      delete event.extra;
+
+      if (event.request) {
+        delete event.request.data;
+        delete event.request.cookies;
+        delete event.request.query_string;
+        if (typeof event.request.url === 'string') {
+          event.request.url = scrubSensitiveString(event.request.url);
+        }
+        if (event.request.headers && typeof event.request.headers === 'object') {
+          event.request.headers = Object.fromEntries(Object.entries(event.request.headers).map(([key, value]) => [
+            key,
+            SENSITIVE_FIELD.test(key) ? scrubSensitiveField(value) : scrubSensitiveObject(value)
+          ]));
+        }
+      }
+
+      if (event.exception && Array.isArray(event.exception.values)) {
+        event.exception.values = event.exception.values.map((exception) => ({
+          ...exception,
+          ...(typeof exception.value === 'string' ? { value: scrubSensitiveString(exception.value) } : {})
+        }));
+      }
+
+      if (Array.isArray(event.breadcrumbs)) {
+        event.breadcrumbs = event.breadcrumbs.map((breadcrumb) => ({
+          ...breadcrumb,
+          ...(typeof breadcrumb.message === 'string' ? { message: scrubSensitiveString(breadcrumb.message) } : {}),
+          ...(breadcrumb.data && typeof breadcrumb.data === 'object' ? { data: scrubSensitiveObject(breadcrumb.data) } : {})
+        }));
+      }
+
+      if (event.contexts) event.contexts = scrubSensitiveObject(event.contexts);
+      if (event.tags) event.tags = scrubSensitiveObject(event.tags);
+      if (typeof event.message === 'string' || (event.message && typeof event.message === 'object')) {
+        event.message = scrubSensitiveObject(event.message);
+      }
+      return event;
+    },
+    beforeBreadcrumb(breadcrumb) {
+      if (breadcrumb.category === 'ui.input') return null;
+      return scrubSensitiveObject(breadcrumb);
+    }
+  });
+})();
+</script>\n
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Daftar Tautan</title>
